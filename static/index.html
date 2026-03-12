@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L-System Studio</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #ffffff;
+    --surface: #f8f8f8;
+    --border: #e0e0e0;
+    --text: #111111;
+    --muted: #888888;
+    --accent: #111111;
+    --accent-hover: #333333;
+    --panel-w: 240px;
+    --mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+
+    /* symbol colours */
+    --c-draw:  #2563eb;
+    --c-turn:  #d97706;
+    --c-stack: #16a34a;
+    --c-var:   #7c3aed;
+    --c-other: #888888;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13px;
+    background: var(--bg);
+    color: var(--text);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── top bar ─────────────────────────────────────────────── */
+  #topbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    overflow-x: auto;
+  }
+
+  #topbar h1 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    margin-right: 8px;
+  }
+
+  .preset-btn {
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: var(--bg);
+    cursor: pointer;
+    font-size: 12px;
+    white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s;
+    color: var(--text);
+  }
+
+  .preset-btn:hover { background: var(--surface); border-color: #bbb; }
+  .preset-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* ── main layout ─────────────────────────────────────────── */
+  #main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── left panel ──────────────────────────────────────────── */
+  #panel {
+    width: var(--panel-w);
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 16px 14px;
+    gap: 16px;
+  }
+
+  .field-group { display: flex; flex-direction: column; gap: 6px; }
+
+  label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  input[type="text"], input[type="number"] {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 13px;
+    background: var(--bg);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.12s;
+  }
+
+  input:focus { border-color: var(--accent); }
+
+  /* rule rows */
+  #rules-container { display: flex; flex-direction: column; gap: 5px; }
+
+  .rule-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  input.rule-symbol {
+    width: 36px;
+    flex-shrink: 0;
+    text-align: center;
+    font-family: var(--mono);
+  }
+
+  .rule-arrow {
+    color: var(--muted);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  input.rule-production {
+    flex: 1;
+    min-width: 0;  /* prevent flex item from overflowing its container */
+    width: auto;
+    font-family: var(--mono);
+  }
+
+  .rule-del {
+    width: 22px;
+    height: 22px;
+    border: none;
+    background: none;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+    border-radius: 3px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .rule-del:hover { background: #fee2e2; color: #dc2626; }
+
+  #add-rule-btn {
+    margin-top: 2px;
+    padding: 4px 8px;
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    background: none;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--muted);
+    width: 100%;
+    text-align: left;
+  }
+  #add-rule-btn:hover { border-color: #aaa; color: var(--text); }
+
+  /* sliders */
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .slider-row .label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 3px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .num-input-small {
+    width: 52px;
+    text-align: right;
+    padding: 3px 5px;
+    font-size: 13px;
+  }
+
+  /* draw / play buttons */
+  .btn-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  #draw-btn, #play-btn {
+    flex: 1;
+    padding: 9px;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s;
+    letter-spacing: -0.01em;
+  }
+
+  #draw-btn {
+    background: var(--accent);
+    color: #fff;
+  }
+  #draw-btn:hover { background: var(--accent-hover); }
+  #draw-btn:disabled { background: #ccc; cursor: default; }
+
+  #play-btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  #play-btn:hover { background: #ebebeb; }
+  #play-btn:disabled { color: #bbb; cursor: default; }
+  #play-btn.playing {
+    background: #fef3c7;
+    border-color: #fbbf24;
+    color: #92400e;
+  }
+  #play-btn.playing:hover { background: #fde68a; }
+
+  /* generation progress badge shown during animation */
+  #anim-badge {
+    display: none;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+  }
+  #anim-badge.visible { display: block; }
+
+  /* stats */
+  #stats {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+
+  #stats span { color: var(--text); font-weight: 500; }
+
+  /* description */
+  #preset-desc {
+    font-size: 12px;
+    line-height: 1.55;
+    color: #555;
+    padding: 8px 10px;
+    background: var(--surface);
+    border-radius: 6px;
+    border-left: 2px solid var(--border);
+    min-height: 50px;
+  }
+
+  /* ── center canvas ───────────────────────────────────────── */
+  #canvas-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  #lcanvas {
+    flex: 1;
+    display: block;
+    background: #fff;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  #canvas-hint {
+    position: absolute;
+    bottom: 12px;
+    right: 14px;
+    font-size: 11px;
+    color: #ccc;
+    pointer-events: none;
+  }
+
+  #spinner {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255,255,255,0.75);
+    font-size: 13px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  #spinner.visible { display: flex; }
+
+  /* ── bottom evolution panel ──────────────────────────────── */
+  #evo-wrap {
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    height: 180px;
+    flex-shrink: 0;
+  }
+
+  #evo-header {
+    display: flex;
+    align-items: center;
+    padding: 6px 14px;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  #evo-header h2 {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+  }
+
+  #evo-legend {
+    display: flex;
+    gap: 10px;
+    margin-left: auto;
+    font-size: 11px;
+  }
+
+  .leg { display: flex; align-items: center; gap: 4px; }
+  .leg-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  #evo-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.8;
+  }
+
+  .gen-row {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    padding: 2px 4px;
+    border-radius: 3px;
+    cursor: default;
+  }
+  .gen-row:hover { background: var(--surface); }
+
+  .gen-label {
+    color: var(--muted);
+    font-size: 11px;
+    width: 52px;
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  .gen-len {
+    color: var(--muted);
+    font-size: 10px;
+    width: 64px;
+    flex-shrink: 0;
+    text-align: right;
+  }
+
+  .gen-str { word-break: break-all; }
+
+  /* symbol colour classes */
+  .s-draw  { color: var(--c-draw); }
+  .s-turn  { color: var(--c-turn); }
+  .s-stack { color: var(--c-stack); }
+  .s-var   { color: var(--c-var); }
+  .s-other { color: var(--c-other); }
+
+  /* active generation highlight during animation */
+  .gen-row.anim-active {
+    background: #fef9c3;
+    outline: 1px solid #fbbf24;
+  }
+
+  .gen-trunc {
+    color: var(--muted);
+    font-style: italic;
+    font-size: 11px;
+  }
+
+  /* scrollbar styling */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #bbb; }
+</style>
+</head>
+<body>
+
+<!-- ── top preset bar ── -->
+<div id="topbar">
+  <h1>L-System Studio</h1>
+  <div id="preset-strip"></div>
+</div>
+
+<!-- ── main area ── -->
+<div id="main">
+
+  <!-- left controls -->
+  <div id="panel">
+
+    <div class="field-group">
+      <label>Axiom</label>
+      <input type="text" id="axiom" value="F" spellcheck="false">
+    </div>
+
+    <div class="field-group">
+      <label>Production Rules</label>
+      <div id="rules-container"></div>
+      <button id="add-rule-btn">+ add rule</button>
+    </div>
+
+    <div class="slider-row">
+      <div class="label-row">
+        <label>Angle</label>
+        <input type="number" id="angle-num" class="num-input-small" value="60" min="0" max="360" step="0.5">
+      </div>
+      <input type="range" id="angle-slider" min="0" max="180" step="0.5" value="60">
+    </div>
+
+    <div class="slider-row">
+      <div class="label-row">
+        <label>Iterations</label>
+        <input type="number" id="iter-num" class="num-input-small" value="4" min="1" max="14" step="1">
+      </div>
+      <input type="range" id="iter-slider" min="1" max="14" step="1" value="4">
+    </div>
+
+    <div class="slider-row">
+      <div class="label-row">
+        <label>Start Angle</label>
+        <input type="number" id="start-angle-num" class="num-input-small" value="90" min="-360" max="360" step="5">
+      </div>
+      <input type="range" id="start-angle-slider" min="-180" max="360" step="5" value="90">
+    </div>
+
+    <div class="btn-row">
+      <button id="draw-btn">Draw</button>
+      <button id="play-btn" disabled>Play</button>
+    </div>
+    <div id="anim-badge">Gen <span id="anim-gen">—</span> / <span id="anim-total">—</span></div>
+
+    <div id="preset-desc">Select a preset or enter your own axiom and rules.</div>
+
+    <div id="stats">
+      String length: <span id="stat-len">—</span><br>
+      Line segments: <span id="stat-segs">—</span><br>
+      Generations: <span id="stat-gens">—</span>
+    </div>
+
+  </div>
+
+  <!-- canvas -->
+  <div id="canvas-wrap">
+    <canvas id="lcanvas"></canvas>
+    <div id="canvas-hint">scroll to zoom · drag to pan · dbl-click to reset</div>
+    <div id="spinner">rendering…</div>
+  </div>
+
+</div>
+
+<!-- ── evolution panel ── -->
+<div id="evo-wrap">
+  <div id="evo-header">
+    <h2>String Evolution</h2>
+    <div id="evo-legend">
+      <div class="leg"><div class="leg-dot" style="background:var(--c-draw)"></div>draw</div>
+      <div class="leg"><div class="leg-dot" style="background:var(--c-turn)"></div>turn</div>
+      <div class="leg"><div class="leg-dot" style="background:var(--c-stack)"></div>stack</div>
+      <div class="leg"><div class="leg-dot" style="background:var(--c-var)"></div>variable</div>
+    </div>
+  </div>
+  <div id="evo-body"></div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────────
+let segments = [];
+let allGenSegments = [];   // segments per generation, for animation
+let animTimer = null;      // setInterval handle
+let animCurrentGen = 0;
+let currentDrawSymbols = ['F', 'G'];  // updated when a preset with custom draw_symbols is loaded
+let view = { ox: 0, oy: 0, scale: 1 };  // canvas transform
+let dragging = false;
+let dragStart = { x: 0, y: 0 };
+let activePreset = null;
+let presets = {};
+
+// ─────────────────────────────────────────────────
+// DOM refs
+// ─────────────────────────────────────────────────
+const canvas    = document.getElementById('lcanvas');
+const ctx       = canvas.getContext('2d');
+const spinner   = document.getElementById('spinner');
+const evoBody   = document.getElementById('evo-body');
+const statsLen  = document.getElementById('stat-len');
+const statsSeg  = document.getElementById('stat-segs');
+const statsGen  = document.getElementById('stat-gens');
+const descEl    = document.getElementById('preset-desc');
+const playBtn   = document.getElementById('play-btn');
+const animBadge = document.getElementById('anim-badge');
+const animGenEl = document.getElementById('anim-gen');
+const animTotEl = document.getElementById('anim-total');
+
+// ─────────────────────────────────────────────────
+// Canvas resize
+// ─────────────────────────────────────────────────
+function resizeCanvas() {
+  const wrap = document.getElementById('canvas-wrap');
+  canvas.width  = wrap.clientWidth;
+  canvas.height = wrap.clientHeight;
+  drawCanvas();
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+// ─────────────────────────────────────────────────
+// Canvas rendering
+// ─────────────────────────────────────────────────
+function drawCanvas() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!segments.length) return;
+
+  const PAD = 32;
+  const W = canvas.width  - PAD * 2;
+  const H = canvas.height - PAD * 2;
+
+  ctx.save();
+
+  // Apply pan/zoom view transform on top of auto-fit
+  ctx.translate(view.ox, view.oy);
+
+  // Auto-fit: segments are normalised [0,1]. We need to flip Y
+  // because canvas Y increases downward but L-system Y increases upward.
+  ctx.translate(PAD, PAD + H);
+  ctx.scale(W * view.scale, -H * view.scale);
+
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 1 / (W * view.scale);
+  ctx.lineCap = 'round';
+
+  // Batch all segments into one path for performance
+  ctx.beginPath();
+  for (const [x1, y1, x2, y2] of segments) {
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ─────────────────────────────────────────────────
+// Zoom / pan
+// ─────────────────────────────────────────────────
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.1 : 0.9;
+  view.scale *= factor;
+  drawCanvas();
+}, { passive: false });
+
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  dragging = true;
+  dragStart = { x: e.clientX - view.ox, y: e.clientY - view.oy };
+  canvas.style.cursor = 'grabbing';
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  view.ox = e.clientX - dragStart.x;
+  view.oy = e.clientY - dragStart.y;
+  drawCanvas();
+});
+
+window.addEventListener('mouseup', () => {
+  dragging = false;
+  canvas.style.cursor = 'crosshair';
+});
+
+canvas.addEventListener('dblclick', () => {
+  view = { ox: 0, oy: 0, scale: 1 };
+  drawCanvas();
+});
+
+// ─────────────────────────────────────────────────
+// Rules UI
+// ─────────────────────────────────────────────────
+const rulesContainer = document.getElementById('rules-container');
+
+function addRuleRow(sym = '', prod = '') {
+  const row = document.createElement('div');
+  row.className = 'rule-row';
+  row.innerHTML = `
+    <input type="text" class="rule-symbol" maxlength="1" placeholder="F" value="${sym}" spellcheck="false">
+    <span class="rule-arrow">→</span>
+    <input type="text" class="rule-production" placeholder="F+F--F+F" value="${prod}" spellcheck="false">
+    <button class="rule-del" title="Remove">×</button>
+  `;
+  row.querySelector('.rule-del').addEventListener('click', () => row.remove());
+  rulesContainer.appendChild(row);
+}
+
+document.getElementById('add-rule-btn').addEventListener('click', () => addRuleRow());
+
+function getRules() {
+  const rules = {};
+  for (const row of rulesContainer.querySelectorAll('.rule-row')) {
+    const sym  = row.querySelector('.rule-symbol').value.trim();
+    const prod = row.querySelector('.rule-production').value.trim();
+    if (sym && prod) rules[sym] = prod;
+  }
+  return rules;
+}
+
+function setRules(rulesObj) {
+  rulesContainer.innerHTML = '';
+  for (const [sym, prod] of Object.entries(rulesObj)) {
+    addRuleRow(sym, prod);
+  }
+}
+
+// ─────────────────────────────────────────────────
+// Slider ↔ number input sync
+// ─────────────────────────────────────────────────
+function syncSlider(sliderId, numId) {
+  const slider = document.getElementById(sliderId);
+  const num    = document.getElementById(numId);
+  slider.addEventListener('input', () => { num.value = slider.value; });
+  num.addEventListener('input',   () => { slider.value = num.value; });
+}
+
+syncSlider('angle-slider',       'angle-num');
+syncSlider('iter-slider',        'iter-num');
+syncSlider('start-angle-slider', 'start-angle-num');
+
+// ─────────────────────────────────────────────────
+// Symbol colour coding for evolution panel
+// ─────────────────────────────────────────────────
+const DRAW_SYMS  = new Set(['F', 'G', 'f']);
+const TURN_SYMS  = new Set(['+', '-', '|']);
+const STACK_SYMS = new Set(['[', ']']);
+
+function colorChar(ch) {
+  if (DRAW_SYMS.has(ch))  return `<span class="s-draw">${ch}</span>`;
+  if (TURN_SYMS.has(ch))  return `<span class="s-turn">${ch}</span>`;
+  if (STACK_SYMS.has(ch)) return `<span class="s-stack">${ch}</span>`;
+  if (/[A-Z]/.test(ch))   return `<span class="s-var">${ch}</span>`;
+  return `<span class="s-other">${escHtml(ch)}</span>`;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function colorString(s, maxLen = 200) {
+  const truncated = s.length > maxLen;
+  const display   = truncated ? s.slice(0, maxLen) : s;
+  const colored   = [...display].map(colorChar).join('');
+  return colored + (truncated ? `<span class="gen-trunc"> …+${s.length - maxLen}</span>` : '');
+}
+
+function renderEvolution(fullStrings) {
+  evoBody.innerHTML = '';
+  fullStrings.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'gen-row';
+    row.innerHTML = `
+      <span class="gen-label">Gen ${i}</span>
+      <span class="gen-len">${s.length.toLocaleString()} ch</span>
+      <span class="gen-str">${colorString(s)}</span>
+    `;
+    evoBody.appendChild(row);
+  });
+  // Scroll to bottom so latest generation is visible
+  evoBody.scrollTop = evoBody.scrollHeight;
+}
+
+// ─────────────────────────────────────────────────
+// Draw action
+// ─────────────────────────────────────────────────
+async function draw() {
+  stopAnimation();
+
+  const drawBtn = document.getElementById('draw-btn');
+  drawBtn.disabled = true;
+  playBtn.disabled = true;
+  spinner.classList.add('visible');
+
+  const body = {
+    axiom:        document.getElementById('axiom').value.trim(),
+    rules:        getRules(),
+    angle:        parseFloat(document.getElementById('angle-num').value),
+    start_angle:  parseFloat(document.getElementById('start-angle-num').value),
+    iterations:   parseInt(document.getElementById('iter-num').value, 10),
+    draw_symbols: currentDrawSymbols,
+  };
+
+  try {
+    // render-all gives us per-generation segments + final stats; evolve gives strings
+    const [renderRes, evolveRes] = await Promise.all([
+      fetch('/api/render-all', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) }),
+      fetch('/api/evolve',     { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) }),
+    ]);
+
+    const renderData = await renderRes.json();
+    const evolveData = await evolveRes.json();
+
+    allGenSegments = renderData.all_segments;
+    segments = allGenSegments.at(-1);
+    view = { ox: 0, oy: 0, scale: 1 };
+    drawCanvas();
+
+    statsLen.textContent = renderData.string_length.toLocaleString();
+    statsSeg.textContent = renderData.segment_count.toLocaleString();
+    statsGen.textContent = renderData.generations_computed;
+
+    renderEvolution(evolveData.full_strings);
+    playBtn.disabled = allGenSegments.length <= 1;
+  } catch (err) {
+    console.error(err);
+  } finally {
+    drawBtn.disabled = false;
+    spinner.classList.remove('visible');
+  }
+}
+
+document.getElementById('draw-btn').addEventListener('click', draw);
+
+// Keyboard shortcut: Enter in any input triggers draw
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.target.matches('button')) draw();
+});
+
+// ─────────────────────────────────────────────────
+// Animation
+// ─────────────────────────────────────────────────
+function setAnimGen(genIndex) {
+  animCurrentGen = genIndex;
+  segments = allGenSegments[genIndex];
+  drawCanvas();
+
+  // Update stats to reflect current gen
+  animGenEl.textContent = genIndex;
+  animTotEl.textContent = allGenSegments.length - 1;
+
+  // Highlight the matching row in the evolution panel
+  const rows = evoBody.querySelectorAll('.gen-row');
+  rows.forEach((r, i) => r.classList.toggle('anim-active', i === genIndex));
+  if (rows[genIndex]) {
+    rows[genIndex].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+function stopAnimation() {
+  if (animTimer) {
+    clearInterval(animTimer);
+    animTimer = null;
+  }
+  playBtn.textContent = 'Play';
+  playBtn.classList.remove('playing');
+  animBadge.classList.remove('visible');
+  // Clear row highlights
+  evoBody.querySelectorAll('.gen-row').forEach(r => r.classList.remove('anim-active'));
+}
+
+function startAnimation() {
+  if (!allGenSegments.length) return;
+  stopAnimation(); // clear any previous run
+
+  const total = allGenSegments.length - 1;  // last gen index
+  animCurrentGen = 1;  // always start from gen 1
+
+  playBtn.textContent = 'Stop';
+  playBtn.classList.add('playing');
+  animBadge.classList.add('visible');
+  animTotEl.textContent = total;
+
+  setAnimGen(animCurrentGen);
+
+  animTimer = setInterval(() => {
+    animCurrentGen++;
+    setAnimGen(animCurrentGen);
+    if (animCurrentGen >= total) {
+      stopAnimation();
+      // Restore final full-generation segments
+      segments = allGenSegments.at(-1);
+      drawCanvas();
+    }
+  }, 1000);
+}
+
+playBtn.addEventListener('click', () => {
+  if (animTimer) {
+    stopAnimation();
+    // Restore final generation view after manual stop
+    segments = allGenSegments.at(-1);
+    drawCanvas();
+  } else {
+    startAnimation();
+  }
+});
+
+// ─────────────────────────────────────────────────
+// Presets
+// ─────────────────────────────────────────────────
+function loadPreset(name) {
+  const p = presets[name];
+  if (!p) return;
+
+  activePreset = name;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', b.dataset.name === name));
+
+  document.getElementById('axiom').value = p.axiom;
+  setRules(p.rules);
+  document.getElementById('angle-num').value    = p.angle;
+  document.getElementById('angle-slider').value = p.angle;
+  document.getElementById('iter-num').value     = p.iterations;
+  document.getElementById('iter-slider').value  = p.iterations;
+  document.getElementById('start-angle-num').value    = p.start_angle;
+  document.getElementById('start-angle-slider').value = p.start_angle;
+  currentDrawSymbols = p.draw_symbols ?? ['F', 'G'];
+  descEl.textContent = p.description;
+
+  draw();
+}
+
+async function initPresets() {
+  const res = await fetch('/api/presets');
+  presets = await res.json();
+
+  const strip = document.getElementById('preset-strip');
+  for (const name of Object.keys(presets)) {
+    const btn = document.createElement('button');
+    btn.className = 'preset-btn';
+    btn.textContent = name;
+    btn.dataset.name = name;
+    btn.addEventListener('click', () => loadPreset(name));
+    strip.appendChild(btn);
+  }
+
+  // Auto-load first preset
+  const first = Object.keys(presets)[0];
+  if (first) loadPreset(first);
+}
+
+// ─────────────────────────────────────────────────
+// Bootstrap
+// ─────────────────────────────────────────────────
+resizeCanvas();
+addRuleRow('F', 'F+F--F+F');   // default rule visible before presets load
+initPresets();
+</script>
+</body>
+</html>
